@@ -1,0 +1,158 @@
+{
+  "aborted": false,
+  "client_bitmap_sha256": "e898721824a5462a88670137ddc7af5034121f8e6edaac6af2f41adce60abc19",
+  "concurrency": 8192,
+  "conflicts": 56800,
+  "connections": 256,
+  "delay_ms": 100,
+  "done": 3000000,
+  "duplicates": 0,
+  "engine": "pipeline",
+  "errors": 0,
+  "including_audit_seconds": 38.584899625,
+  "latencies": {
+    "attempt_to_lock_response": {
+      "count": 2756800,
+      "max_ms": 187.770542,
+      "mean_ms": 114.43757376683038,
+      "min_ms": 100.262375,
+      "p50_ms": 113.246207,
+      "p95_ms": 136.314879,
+      "p99_ms": 146.800639,
+      "sum_ns": 315481503360398
+    },
+    "http_all": {
+      "count": 8271232,
+      "max_ms": 51.505375,
+      "mean_ms": 4.03132836209503,
+      "min_ms": 0.048958,
+      "p50_ms": 2.818047,
+      "p95_ms": 12.058623,
+      "p99_ms": 18.350079,
+      "sum_ns": 33344052151068
+    },
+    "list": {
+      "count": 2757216,
+      "max_ms": 49.045208,
+      "mean_ms": 3.464555481509972,
+      "min_ms": 0.057125,
+      "p50_ms": 2.490367,
+      "p95_ms": 9.961471,
+      "p99_ms": 14.155775,
+      "sum_ns": 9552527806507
+    },
+    "lock_200": {
+      "count": 2700000,
+      "max_ms": 51.505375,
+      "mean_ms": 4.95276888551037,
+      "min_ms": 0.077416,
+      "p50_ms": 3.440639,
+      "p95_ms": 14.811135,
+      "p99_ms": 22.020095,
+      "sum_ns": 13372475990878
+    },
+    "lock_409": {
+      "count": 56800,
+      "max_ms": 41.10275,
+      "mean_ms": 4.742085466408451,
+      "min_ms": 0.077125,
+      "p50_ms": 3.571711,
+      "p95_ms": 13.238271,
+      "p99_ms": 20.709375,
+      "sum_ns": 269350454492
+    },
+    "lock_all": {
+      "count": 2756800,
+      "max_ms": 51.505375,
+      "mean_ms": 4.948428048958938,
+      "min_ms": 0.077125,
+      "p50_ms": 3.440639,
+      "p95_ms": 14.811135,
+      "p99_ms": 22.020095,
+      "sum_ns": 13641826445370
+    },
+    "status": {
+      "count": 2757216,
+      "max_ms": 50.387583,
+      "mean_ms": 3.6811399249064998,
+      "min_ms": 0.048958,
+      "p50_ms": 2.621439,
+      "p95_ms": 10.747903,
+      "p99_ms": 15.859711,
+      "sum_ns": 10149697899191
+    },
+    "success_completion_since_run_start": {
+      "count": 2700000,
+      "max_ms": 38510.471291,
+      "mean_ms": 19029.22199904459,
+      "min_ms": 108.502541,
+      "p50_ms": 19058.917375,
+      "p95_ms": 36507.222015,
+      "p99_ms": 38117.834751,
+      "sum_ns": 51378899397420390
+    },
+    "successful_user": {
+      "count": 2700000,
+      "max_ms": 786.3005,
+      "mean_ms": 115.93400490541963,
+      "min_ms": 100.263917,
+      "p50_ms": 113.246207,
+      "p95_ms": 138.412031,
+      "p99_ms": 207.618047,
+      "sum_ns": 313021813244633
+    }
+  },
+  "latency_counts_valid": true,
+  "latency_definition": {
+    "http": "before per-message serialization to complete response read; includes pipeline buffering, network and head-of-line delay",
+    "quantiles": "bucket upper bounds, relative bucket width <=1/64; no per-request subsampling",
+    "success_completion_since_run_start": "common run start to success response; completion-time distribution if queued users are all submitted at t0",
+    "successful_user": "admission into an active slot to success response; includes 100ms waits and retries, excludes unadmitted job backlog",
+    "think_time_in_http_latency": false
+  },
+  "latency_enabled": true,
+  "list_requests": 2757216,
+  "lock_requests": 2756800,
+  "minimum_observed_wait_ms": 100.006166,
+  "mode": "sample",
+  "response_bytes": 1003624539,
+  "sample_size": 4,
+  "seats": 2700000,
+  "server_audit": {
+    "total": 2700000,
+    "occupied": 2700000,
+    "free": 0,
+    "bitmap_sha256": "e898721824a5462a88670137ddc7af5034121f8e6edaac6af2f41adce60abc19",
+    "journal_error": "<nil>"
+  },
+  "simulation_seconds": 38.560268208,
+  "status_requests": 2757216,
+  "success": 2700000,
+  "success_per_second": 70020.25985493115,
+  "time": "2026-12-01T16:35:05+08:00",
+  "transport": "fast",
+  "users": 3000000,
+  "valid": true,
+  "deployment": "native",
+  "reference_context": {
+    "machine": {
+      "cpu": "Apple M1 Max",
+      "cpu_cores": 10,
+      "memory_gib": 32,
+      "platform": "macOS"
+    },
+    "client_and_server_same_machine": true,
+    "gomaxprocs_per_process": 4,
+    "source_experiment": "latency-c8192",
+    "source_result_sha256": "ed3343a29bbdf4270945c5308971f55e038dc740f3ad8f070081bef7209bc436",
+    "note": "Historical local experiment before standalone packaging; paths, hostnames and raw environment logs are omitted.",
+    "histogram_export": "Summary only; raw buckets were verified before extraction and are not published."
+  },
+  "recovery_audit": {
+    "bitmap_sha256": "e898721824a5462a88670137ddc7af5034121f8e6edaac6af2f41adce60abc19",
+    "free": 0,
+    "journal_error": "<nil>",
+    "occupied": 2700000,
+    "total": 2700000
+  }
+}

@@ -1,0 +1,18 @@
+seat-reservation-go-wal
+Copyright (c) 2026 ZigSlice contributors
+
+This project is a standalone Go implementation developed from the reservation
+exercise and protocol published by MarchLiu:
+https://github.com/MarchLiu/seat-distribution
+
+Upstream reference: b507a462d539881d69e4f6afc98ae20969ada87c
+Relevant upstream material: exercise/readme.md, exercise/demo_server.py,
+exercise/simulate_student.py and exercise/client-go/main.go.
+
+Upstream copyright: Copyright (c) 2026 MarchLiu
+Upstream license: MIT. Its notice is retained in LICENSE.
+
+This repository does not contain the complete upstream project and is not an
+upstream performance ranking or an endorsement by the upstream author.
+Dependencies retain their own licenses; see go.mod, caddy-host/go.mod and the
+license files distributed with those dependencies.

@@ -1,0 +1,30 @@
+# Build output and local experiments
+/bin/
+/run/
+/results/
+/coverage/
+*.wal
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.log
+*.pprof
+*.prof
+*.test
+coverage.out
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.local.json
+*.local.yaml
+*.local.yml
+
+# Editor and platform files
+__pycache__/
+*.py[cod]
+.DS_Store
+.idea/
+.vscode/

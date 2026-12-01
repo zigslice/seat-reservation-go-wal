@@ -1,0 +1,56 @@
+{
+  "aborted": false,
+  "client_bitmap_sha256": "15e1828e5d078530a6fdfc31a16d7e51734f35e3127d30775615024d2f61af26",
+  "concurrency": 16384,
+  "conflicts": 162048,
+  "connections": 256,
+  "delay_ms": 100,
+  "done": 30000000,
+  "duplicates": 0,
+  "engine": "pipeline",
+  "errors": 0,
+  "including_audit_seconds": 170.610199833,
+  "list_requests": 27162432,
+  "lock_requests": 27162048,
+  "minimum_observed_wait_ms": 100.009667,
+  "mode": "sample",
+  "response_bytes": 10021838256,
+  "sample_size": 4,
+  "seats": 27000000,
+  "server_audit": {
+    "total": 27000000,
+    "occupied": 27000000,
+    "free": 0,
+    "bitmap_sha256": "15e1828e5d078530a6fdfc31a16d7e51734f35e3127d30775615024d2f61af26",
+    "journal_error": "<nil>"
+  },
+  "simulation_seconds": 170.542021291,
+  "status_requests": 27162432,
+  "success": 27000000,
+  "success_per_second": 158318.75215041134,
+  "time": "2026-12-01T14:22:28+08:00",
+  "transport": "fast",
+  "users": 30000000,
+  "valid": true,
+  "deployment": "native",
+  "reference_context": {
+    "machine": {
+      "cpu": "Apple M1 Max",
+      "cpu_cores": 10,
+      "memory_gib": 32,
+      "platform": "macOS"
+    },
+    "client_and_server_same_machine": true,
+    "gomaxprocs_per_process": 4,
+    "source_experiment": "opt-30m",
+    "source_result_sha256": "838fa3b8280ffab845e50f1e581cafa8ea9bc0e7cd98613e4b67961b2ede18d0",
+    "note": "Historical local experiment before standalone packaging; paths, hostnames and raw environment logs are omitted."
+  },
+  "recovery_audit": {
+    "bitmap_sha256": "15e1828e5d078530a6fdfc31a16d7e51734f35e3127d30775615024d2f61af26",
+    "free": 0,
+    "journal_error": "<nil>",
+    "occupied": 27000000,
+    "total": 27000000
+  }
+}
