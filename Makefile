@@ -5,30 +5,28 @@ PYTHON ?= python3
 GOTOOLCHAIN ?= go1.26.11
 export GOTOOLCHAIN
 
-USERS ?= 1000000
-CONCURRENCY ?= 16384
+MODE ?= strict
+USERS ?= $(if $(filter strict,$(MODE)),3000,1000000)
+CONCURRENCY ?= $(if $(filter strict,$(MODE)),128,16384)
 CONNECTIONS ?= 256
 PROCS ?= 4
 SAMPLE_SIZE ?= 4
 PORT ?= 19202
 TIMEOUT ?= 10m
-ENGINE ?= pipeline
+ENGINE ?= auto
 LAYOUT ?= native
 BENCH_ARGS ?=
-STRICT_USERS ?= 3000
-STRICT_CONCURRENCY ?= 128
-PROFILE_USERS ?= 3000000
 SEATS ?= 2700
 WAL ?= run/manual-$(SEATS).wal
 RESULT ?=
 COMMON = --connections $(CONNECTIONS) --procs $(PROCS) --port $(PORT) --timeout $(TIMEOUT)
-SAMPLE = --mode sample --engine $(ENGINE) --layout $(LAYOUT) --concurrency $(CONCURRENCY) --sample-size $(SAMPLE_SIZE)
+WORKLOAD = --mode $(MODE) --engine $(ENGINE) --layout $(LAYOUT) --concurrency $(CONCURRENCY) --sample-size $(SAMPLE_SIZE)
 
-.PHONY: help all build test smoke bench bench-latency bench-strict profile serve report clean
+.PHONY: help all build test smoke bench bench-latency bench-strict bench-sample bench-compare profile serve report clean
 
 help: ## Show targets and common parameters
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
-	@printf '\nExamples:\n  make build\n  make bench USERS=30000000\n  make bench-latency USERS=3000000\n  make serve SEATS=2700 PORT=19204\n'
+	@printf '\nExamples:\n  make build\n  make bench MODE=strict USERS=30000 CONCURRENCY=256\n  make bench-latency MODE=sample USERS=1000000\n  make serve SEATS=2700 PORT=19204\n'
 
 all: build ## Build the project
 
@@ -44,19 +42,26 @@ test: ## Run race-enabled tests and compile the Caddy module
 	cd caddy-host && $(GO) test ./...
 
 smoke: build ## Build, test 3000 users with latency metrics, verify recovery, then stop
-	$(PYTHON) bench.py --users 3000 $(SAMPLE) $(COMMON) --latency --label smoke $(BENCH_ARGS)
+	$(PYTHON) bench.py --users 3000 $(WORKLOAD) $(COMMON) --latency --label smoke $(BENCH_ARGS)
 
-bench: build ## Build and run a complete reservation benchmark (default 1M users)
-	$(PYTHON) bench.py --users $(USERS) $(SAMPLE) $(COMMON) $(BENCH_ARGS)
+bench: build ## Benchmark MODE=strict (default) or MODE=sample, with isolated WAL and recovery checks
+	$(PYTHON) bench.py --users $(USERS) $(WORKLOAD) $(COMMON) $(BENCH_ARGS)
 
-bench-latency: build ## Build and measure QPS plus p50/p95/p99 (pipeline engine)
-	$(PYTHON) bench.py --users $(USERS) $(SAMPLE) $(COMMON) --latency $(BENCH_ARGS)
+bench-latency: build ## Measure QPS and p50/p95/p99 in either mode (goroutines or pipeline)
+	$(PYTHON) bench.py --users $(USERS) $(WORKLOAD) $(COMMON) --latency $(BENCH_ARGS)
 
-bench-strict: build ## Test the upstream full-list protocol (default 3000 users)
-	$(PYTHON) bench.py --users $(STRICT_USERS) --mode strict --engine goroutines --layout $(LAYOUT) --concurrency $(STRICT_CONCURRENCY) $(COMMON) $(BENCH_ARGS)
+bench-compare: build ## Compare both lists sequentially with identical USERS/CONCURRENCY and goroutines; includes latency
+	$(PYTHON) bench.py --users $(USERS) --mode strict --engine goroutines --layout $(LAYOUT) --concurrency $(CONCURRENCY) $(COMMON) --latency $(BENCH_ARGS)
+	$(PYTHON) bench.py --users $(USERS) --mode sample --sample-size $(SAMPLE_SIZE) --engine goroutines --layout $(LAYOUT) --concurrency $(CONCURRENCY) $(COMMON) --latency $(BENCH_ARGS)
 
-profile: build ## Collect client/server CPU, lock, blocking and allocation profiles
-	$(PYTHON) bench.py --users $(PROFILE_USERS) $(SAMPLE) $(COMMON) --profile $(BENCH_ARGS)
+bench-strict: ## Alias: make bench MODE=strict; accepts USERS and CONCURRENCY
+	$(MAKE) bench MODE=strict
+
+bench-sample: ## Alias: make bench MODE=sample; extension results are not assignment rankings
+	$(MAKE) bench MODE=sample
+
+profile: build ## Collect client/server CPU, lock, blocking and allocation profiles for MODE
+	$(PYTHON) bench.py --users $(USERS) $(WORKLOAD) $(COMMON) --profile $(BENCH_ARGS)
 
 serve: build ## Run the local UI and API in the foreground; Ctrl-C to stop
 	$(PYTHON) scripts/serve.py --seats $(SEATS) --port $(PORT) --wal '$(WAL)'

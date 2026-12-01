@@ -45,15 +45,15 @@ func main() {
 	connections := flag.Int("connections", 256, "maximum simultaneous TCP connections; independent of active users")
 	transport := flag.String("transport", "fast", "fast or std HTTP/1.1 client")
 	sampleSize := flag.Int("sample-size", 16, "independent uniformly sampled candidates per user")
-	measureLatency := flag.Bool("latency", false, "record client-observed request and admitted-user latency; pipeline only")
+	measureLatency := flag.Bool("latency", false, "record client-observed request and admitted-user latency; goroutines or pipeline")
 	engine := flag.String("engine", "goroutines", "goroutines, lanes or pipeline (last two require sample mode)")
 	mode := flag.String("mode", "strict", "strict (full JSON list), sample (per-user sampled list)")
 	delay := flag.Duration("delay", 100*time.Millisecond, "list to POST minimum; must be >=100ms")
 	out := flag.String("output", "", "JSON result file")
 	maxTime := flag.Duration("max-time", 15*time.Minute, "run deadline")
 	flag.Parse()
-	if *measureLatency && *engine != "pipeline" {
-		fmt.Fprintln(os.Stderr, "--latency currently requires --engine pipeline")
+	if *measureLatency && *engine == "lanes" {
+		fmt.Fprintln(os.Stderr, "--latency requires --engine goroutines or pipeline")
 		os.Exit(2)
 	}
 	stopProfile, profileError := diagnostics.Start(os.Getenv("SEAT_PROFILE_DIR"), "client")
@@ -196,6 +196,11 @@ func main() {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
+				var hist *latencySet
+				if latencyStats != nil {
+					hist = &latencySet{}
+					defer latencyStats.merge(hist)
+				}
 				for {
 					size := 1
 
@@ -211,12 +216,18 @@ func main() {
 					if aborted.Load() {
 						return
 					}
+					admittedAt := time.Now()
 					pending := make([]int, end-start)
 					for i := range pending {
 						pending[i] = start + i + 1
 					}
 					for len(pending) > 0 && !exhausted.Load() && !aborted.Load() {
+						attemptStarted := time.Now()
+						requestStarted := time.Now()
 						_, code, e := request("GET", "/status", nil)
+						if hist != nil && e == nil {
+							recordResponse(hist, statusLatency, requestStarted, time.Now())
+						}
 						c.Status.Add(1)
 						if e != nil || code != 200 {
 							c.Errors.Add(1)
@@ -228,15 +239,39 @@ func main() {
 							path = fmt.Sprintf("/api/v1/list?sample=%d", *sampleSize)
 						}
 
+						requestStarted = time.Now()
 						b, code, e := request("GET", path, nil)
+						listReceived := time.Now()
+						if hist != nil && e == nil {
+							recordResponse(hist, listLatency, requestStarted, listReceived)
+						}
 						c.List.Add(1)
 						if e != nil || code != 200 {
 							c.Errors.Add(1)
 							time.Sleep(50 * time.Millisecond)
 							continue
 						}
-						listReceived := time.Now()
 						b = bytes.TrimSpace(b)
+						if len(b) < 2 || b[0] != '[' || b[len(b)-1] != ']' {
+							c.Errors.Add(1)
+							continue
+						}
+						if len(bytes.TrimSpace(b[1:len(b)-1])) == 0 {
+							exhausted.Store(true)
+							break
+						}
+						time.Sleep(*delay) // Every attempt, including every conflict retry, waits.
+						if aborted.Load() {
+							break
+						}
+						observed := time.Since(listReceived).Nanoseconds()
+						for {
+							old := minDelay.Load()
+							if observed >= old || minDelay.CompareAndSwap(old, observed) {
+								break
+							}
+						}
+
 						var ids []uint32
 						if *mode == "strict" {
 							key := []byte(`"id":`)
@@ -279,21 +314,9 @@ func main() {
 							}
 						}
 						if len(ids) == 0 {
-							exhausted.Store(true)
-							break
+							c.Errors.Add(1)
+							continue
 						}
-						time.Sleep(*delay) // Every attempt, including every conflict retry, waits.
-						if aborted.Load() {
-							break
-						}
-						observed := time.Since(listReceived).Nanoseconds()
-						for {
-							old := minDelay.Load()
-							if observed >= old || minDelay.CompareAndSwap(old, observed) {
-								break
-							}
-						}
-
 						id := ids[rand.IntN(len(ids))]
 						body := make([]byte, 0, 80)
 						body = append(body, `{"number":"`...)
@@ -305,7 +328,13 @@ func main() {
 						body = append(body, `","user":"user`...)
 						body = strconv.AppendInt(body, int64(pending[0]), 10)
 						body = append(body, `"}`...)
+						requestStarted = time.Now()
 						reply, code, e := request("POST", "/api/v1/lock", body)
+						completedAt := time.Now()
+						if hist != nil && e == nil {
+							recordResponse(hist, lockLatency, requestStarted, completedAt)
+							hist[attemptLatency].Record(completedAt.Sub(attemptStarted))
+						}
 						c.Lock.Add(1)
 						if e != nil {
 							c.Errors.Add(1)
@@ -321,10 +350,18 @@ func main() {
 								c.Errors.Add(1)
 								continue
 							}
+							if hist != nil {
+								hist[successLockLatency].Record(completedAt.Sub(requestStarted))
+								hist[userLatency].Record(completedAt.Sub(admittedAt))
+								hist[completionLatency].Record(completedAt.Sub(t0))
+							}
 							mark(id)
 							c.Done.Add(1)
 							pending = nil
 						case 409:
+							if hist != nil {
+								hist[conflictLockLatency].Record(completedAt.Sub(requestStarted))
+							}
 							c.Conflict.Add(1)
 						default:
 							c.Errors.Add(1)

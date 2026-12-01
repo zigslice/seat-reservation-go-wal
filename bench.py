@@ -57,7 +57,7 @@ def main():
     p.add_argument('--engine', choices=['auto','goroutines','lanes','pipeline'], default='auto')
     p.add_argument('--layout', choices=['integrated', 'l4', 'native'], default='native')
     p.add_argument('--users', type=int, default=30000)
-    p.add_argument('--mode', choices=['strict', 'sample'], default='sample')
+    p.add_argument('--mode', choices=['strict', 'sample'], default='strict')
     p.add_argument('--concurrency', type=int, default=None)
     p.add_argument('--connections', type=int, default=256)
     p.add_argument('--sample-size', type=int, default=4)
@@ -73,8 +73,8 @@ def main():
         a.engine = 'pipeline' if a.mode == 'sample' else 'goroutines'
     if a.engine=='pipeline' and a.http_buffer==0:
         a.http_buffer=65536
-    if a.latency and a.engine!='pipeline':
-        p.error('--latency requires the pipeline engine')
+    if a.latency and a.engine=='lanes':
+        p.error('--latency requires the goroutines or pipeline engine')
     if a.mode=='strict' and a.engine!='goroutines':
         p.error('strict mode requires the goroutines engine')
     if a.engine=='pipeline' and a.concurrency>64*min(a.connections,a.concurrency):

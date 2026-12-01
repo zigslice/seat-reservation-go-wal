@@ -4,9 +4,10 @@
 
 ```sh
 make smoke
-make bench USERS=30000000
-make bench-latency USERS=30000000
-make profile PROFILE_USERS=3000000
+make bench MODE=strict USERS=30000 CONCURRENCY=256
+make bench-compare USERS=30000 CONCURRENCY=256
+make bench-latency MODE=sample USERS=30000000
+make profile MODE=sample USERS=3000000
 ```
 
 首次构建需要网络获取固定版本的工具链与依赖。大规模实验会同时消耗客户端和服务端的 CPU、内存、磁盘；应先完成 smoke，再逐级提高总用户数。运行目录与 WAL 默认被 Git 忽略，不应直接把整个本机 results 文件夹提交公开。
@@ -18,7 +19,8 @@ make profile PROFILE_USERS=3000000
 - 成功退出，409 重新浏览与等待，售罄触发全局结束。
 - `CONCURRENCY` 表示已准入的用户状态上限，`CONNECTIONS` 表示 TCP 连接数，不等于总用户数。
 - `pipeline` 每连接最多 64 个用户状态；增大并发时需同时考虑连接容量。HTTP 消息仍独立，底层 TCP 写入可以合并。
-- `sample` 是扩展列表协议；`strict` 使用上游全量列表并选择 goroutines 客户端。两者不能混为同口径成绩。
+- `sample` 是扩展列表协议；`strict` 使用上游全量列表并选择 goroutines 客户端。默认 `MODE=strict`；候选扩展成绩不计入原作业全量列表排名。
+- `make bench-compare USERS=30000 CONCURRENCY=256` 固定 goroutines 引擎，顺序运行 strict / sample，且均开启延迟统计。它只改变列表协议；对照后的结论仍不能将 sample 计为作业成绩。
 
 ## QPS 与 TPS
 
@@ -28,7 +30,7 @@ make profile PROFILE_USERS=3000000
 
 ## p95 / p99
 
-使用 `make bench-latency` 显式开启逐请求记录。数据在每条连接的局部直方图中累积，最后合并桶计数；没有平均连接之间的 p99，也没有每 N 条请求抽一条。
+使用 `make bench-latency` 显式开启逐请求记录。默认是严格模式，可显式选择 `MODE=sample`。goroutines 引擎按活跃协程、pipeline 引擎按连接在局部直方图中累积，最后合并桶计数；没有平均连接之间的 p99，也没有每 N 条请求抽一条。计量会增加 CPU 与内存开销；本轮模式对照均开启计量，不与未计量的历史纯吞吐数字直接比较。
 
 - `http_all`：全部业务 HTTP 响应。
 - `status`、`list`、`lock_all`：接口分类。
@@ -57,9 +59,9 @@ make profile PROFILE_USERS=3000000
 
 ## 参考数据
 
-[benchmarks/reference](../benchmarks/reference/README.md) 仅包含精选历史结果、延迟统计与恢复摘要，不包含本机原始环境、命令日志、数据文件或剖析二进制。这些历史数据用于检查测量方法，不能保证另一台机器或后续代码得到相同数字。
+[benchmarks/reference](../benchmarks/reference/README.md) 包含精选历史及本轮结果、延迟统计与恢复摘要，不包含本机原始环境、命令日志、数据文件或剖析二进制。这些数据用于检查测量方法，不能保证另一台机器或后续代码得到相同数字。
 
-每档并发原先只测一轮，背景负载未隔离，尚无显著性检验。更高并发同时改变流水线深度，p95/p99 不一定单调；不要只根据一次结果认定最佳参数。
+历史并发梯度和本轮模式对照各只测一轮，背景负载未隔离，尚无显著性检验。更高并发同时改变流水线深度，p95/p99 不一定单调；不要只根据一次结果认定最佳参数。
 
 ```sh
 make report RESULT=benchmarks/reference/latency-30m.json

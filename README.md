@@ -31,8 +31,9 @@ cd seat-reservation-go-wal
 make build           # 构建客户端、独立服务和包含 Go 模块的 Caddy
 make test            # 竞态测试、协议测试、恢复测试、直方图测试
 make smoke           # 构建并跑 3000 用户，采集延迟、校验状态与重启恢复，然后停止
-make bench           # 一键构建与完整压测，默认 100 万总用户
-make bench-latency   # 一键压测 QPS / p50 / p95 / p99
+make bench           # 默认严格全量列表，3000 总用户、128 活跃用户
+make bench-latency   # 当前模式的 QPS / p50 / p95 / p99
+make bench-sample    # 候选列表扩展模式，默认 100 万用户；不计入原作业排名
 ```
 
 查看状态页：
@@ -47,28 +48,42 @@ make serve SEATS=2700 PORT=19204
 
 ## 一键压测
 
+默认 `MODE=strict`。两种模式都保留页面访问、列表读取、至少 100ms 等待、随后随机选座和独立 POST；409 会重新执行整套流程。`sample` 改变了列表协议，**其成绩不计入原作业全量列表口径**。
+
 ```sh
-# 当前扩展模式，16384 活跃用户状态、256 TCP 连接，所有尝试保留 100ms。
-make bench USERS=30000000
-make bench-latency USERS=30000000
+# 严格全量列表：auto 选择 goroutines 客户端。
+make bench MODE=strict USERS=30000 CONCURRENCY=256
+make bench-latency MODE=strict USERS=100000 CONCURRENCY=256
+# 等价的便捷入口，同样使用 USERS / CONCURRENCY。
+make bench-strict USERS=30000 CONCURRENCY=256
 
-# 并发梯度
-make bench-latency USERS=3000000 CONCURRENCY=4096
-make bench-latency USERS=3000000 CONCURRENCY=8192
-make bench-latency USERS=3000000 CONCURRENCY=16384
+# 候选列表扩展：auto 选择 pipeline 客户端。
+make bench MODE=sample USERS=30000000
+make bench-latency MODE=sample USERS=3000000
+make bench-sample USERS=1000000
 
-# 全量列表兼容模式：默认 3000 用户，避免大列表吞没客户端。
-make bench-strict
-make bench-strict STRICT_USERS=30000 STRICT_CONCURRENCY=256
+# 一条命令顺序比较：固定为相同 goroutines 引擎、用户数、并发和连接数，采集延迟。
+make bench-compare USERS=30000 CONCURRENCY=256
 
-# 单独选择不使用 HTTP 流水线的客户端。
-make bench USERS=3000000 ENGINE=lanes CONCURRENCY=8192
+# 扩展模式并发梯度；也可以 ENGINE=goroutines / lanes 选择客户端。
+make bench-latency MODE=sample USERS=3000000 CONCURRENCY=4096
+make bench-latency MODE=sample USERS=3000000 CONCURRENCY=8192
+make bench-latency MODE=sample USERS=3000000 CONCURRENCY=16384
 
-# 收集双端 CPU、锁等待、阻塞与分配；带剖析的运行单独报告。
-make profile PROFILE_USERS=3000000
+# 当前 MODE 的双端 CPU、锁等待、阻塞与分配剖析；单独报告，避免混入正常性能数据。
+make profile MODE=sample USERS=3000000
 ```
 
-默认值：`USERS=1000000`、`CONCURRENCY=16384`、`CONNECTIONS=256`、`PROCS=4`、`SAMPLE_SIZE=4`、`PORT=19202`、`TIMEOUT=10m`。`BENCH_ARGS` 可以传递 `bench.py` 的其他选项，详见 `python3 bench.py --help`。
+| 默认参数 | `strict` | `sample` |
+| --- | --- | --- |
+| 总用户 `USERS` | 3000 | 1000000 |
+| 活跃用户 `CONCURRENCY` | 128 | 16384 |
+| `ENGINE=auto` 实际引擎 | goroutines | pipeline |
+| 列表 | 完整空闲座位 JSON 对象数组 | `SAMPLE_SIZE=4` 个候选 ID |
+
+共同默认值：`CONNECTIONS=256`、`PROCS=4`、`LAYOUT=native`、`PORT=19202`、`TIMEOUT=10m`。统一使用 `USERS` / `CONCURRENCY`，旧的 `STRICT_USERS` / `STRICT_CONCURRENCY` / `PROFILE_USERS` 已移除。严格模式只支持 `goroutines`；延迟统计支持 `goroutines` / `pipeline`，`lanes` 可用于不带延迟统计的 `make bench`。`BENCH_ARGS` 可以传递 `--label` 等其他选项，详见 `python3 bench.py --help`；不要覆盖 Make 已选择的模式、引擎或并发。
+
+`bench-compare` 默认使用严格模式的小规模参数，两个测试顺序执行；每轮重新初始化，不共享座位状态。仅比较协议时使用此命令，避免同时改变列表与客户端引擎。完整列表的成本随用户数与座位数共同增长，应逐级放大。
 
 每轮使用唯一运行目录和新的日志，座位数为总用户数的 90%；测试结束后强制同步、重启服务、重新核验统计与位图，最后停止本轮进程。它不会停止其他应用，也不会覆盖已有 WAL。
 
@@ -143,7 +158,46 @@ Go 模拟客户端
 
 状态页使用 Canvas 位图，每窗口最多 1048576 座，可查看整个座位空间；大规模实验没有删除页面或列表入口。默认仅监听本机回环地址。
 
-## 参考实测
+## 两种模式本轮实测
+
+2026-12-01 在本仓库重新构建后实测。Apple M1 Max、10 核、32 GiB；服务端和客户端同机、各 `GOMAXPROCS=4`，256 TCP 连接，Caddy Layer 4 原生 Go 模块。背景应用未隔离，每项一轮，全部开启逐请求延迟统计。响应体使用十进制 MB/GB；不含 HTTP 头与 TCP 开销，未启用压缩。
+
+### 相同客户端的列表协议对照
+
+复现：`make bench-compare USERS=30000 CONCURRENCY=256`。两轮均为 **30000 总用户 / 27000 成功订座、256 活跃用户、goroutines 引擎**。
+
+| 模式 | 完成秒数 | HTTP QPS | 成功订座/秒 | 响应体总量 | HTTP p95 / p99 | 成功用户 p95 / p99 |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| strict 全量列表 | 24.417 | 3586 | 1106 | 15.264 GB | 103.81 / 226.49 ms | 440.40 / 855.64 ms |
+| sample 四个候选 | 13.068 | 6519 | 2066 | 10.059 MB | 12.32 / 22.54 ms | 142.61 / 239.08 ms |
+
+严格模式的 List p95 / p99 为 **157.29 / 360.71ms**，候选模式为 **5.05 / 13.63ms**。本轮全量响应体约为候选模式的 **1517 倍**；候选模式仍受 100ms 等待和 256 活跃用户容量约束，不能把负载缩小倍数直接当作吞吐倍数。
+
+### 各模式规模测试
+
+这两项使用各自配置，**不是同配置的协议对照**：
+
+| 模式 / 引擎 | 总用户 / 成功订座 | 活跃用户 | 完成秒数 | HTTP QPS | 响应体总量 | HTTP p95 / p99 |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| strict / goroutines | 100000 / 90000 | 256 | 288.168 | 964 | 166.671 GB | 662.70 / 1065.35 ms |
+| sample / pipeline | 3000000 / 2700000 | 16384 | 17.763 | 477029 | 1.028 GB | 2.52 / 7.41 ms |
+
+复现命令：
+
+```sh
+make bench-latency MODE=strict USERS=100000 CONCURRENCY=256
+make bench-latency MODE=sample USERS=3000000
+```
+
+严格模式本轮在五分钟内完成了 10 万用户的整轮模拟、9 万座位售罄；List p95 / p99 为 **931.14 / 1358.95ms**，成功用户 p95 / p99 为 **1711.28 / 2348.81ms**。全量列表成本明显，不能用候选扩展的千万用户成绩回答原作业的容量问题。
+
+这些是固定参数下的一轮实测，不代表五分钟容量极限。HTTP 分位数不含 100ms 等待；成功用户分位数含等待与重试，但不含获得活跃槽位之前的排队。
+
+本轮各项均校验 `valid=true`、延迟样本计数匹配、零请求错误、零重复成功、客户端/服务端位图一致及正常重启 WAL 恢复一致。HTTP 延迟包含读取完整响应体。售罄后剩余任务按全局退出规则结束，“全部任务结束”不表示所有用户都有座位，也不是总用户同时建立连接。分位数为直方图桶上界，桶宽最多约 1.56%。
+
+[本轮精选 JSON、原始结果哈希与恢复摘要](benchmarks/reference/README.md) · [压测与延迟口径](docs/benchmarking.md)
+
+## 历史扩展模式实测
 
 以下是拆分为独立仓库之前的历史实验，机器为 Apple M1 Max、10 核、32 GiB；客户端和服务端同机，后台应用未停止。原代码采用相同实现与配置；独立项目发布时另做构建、测试和小规模压测，不将包装后的版本冒充重新完成了大规模测试。
 
@@ -151,7 +205,7 @@ Go 模拟客户端
 | --- | --- | --- | --- |
 | 扩展模式纯吞吐 | 3000 万 / 2700 万 | 170.54 | 约 15.83 万次成功订座/秒 |
 | 扩展模式纯吞吐 | 4500 万 / 4050 万 | 257.27 | 五分钟内整轮结束 |
-| 开启全量延迟计量 | 3000 万 / 2700 万 | 181.72 | 44.84 万 HTTP QPS，HTTP p95 12.45ms、p99 37.22ms |
+| 扩展模式逐请求延迟计量 | 3000 万 / 2700 万 | 181.72 | 44.84 万 HTTP QPS，HTTP p95 12.45ms、p99 37.22ms |
 
 以上各轮均零错误、零重复成功、位图及正常重启恢复一致。总用户数不等于同时建立的连接数；售罄后其余用户按上游脚本的全局退出规则结束。结果不是硬件极限，也不说明严格同口径胜过其他实现。
 
@@ -181,7 +235,7 @@ internal/diagnostics/  可选 CPU / 锁等待 / 分配剖析
 caddy-host/            独立 Go 模块：定制 Caddy 与 Go 处理器
 bench.py               启动、压测、采样、停机、重启与核验
 scripts/               前台启动与结果报告
-benchmarks/reference/  经筛选的历史参考数据
+benchmarks/reference/  经筛选的本轮与历史参考数据
 ```
 
 本项目以 [MIT License](LICENSE) 发布；上游及依赖归属见 [NOTICE](NOTICE)。
